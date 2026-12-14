@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10172b">
+  <title>سامانه تحلیل ریسک مالی | FIS</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0c1222;
+      --panel: rgba(22, 31, 53, .88);
+      --panel-soft: rgba(29, 41, 68, .68);
+      --line: rgba(173, 190, 225, .14);
+      --text: #edf2ff;
+      --muted: #a4b0ca;
+      --accent: #8d7cff;
+      --cyan: #51d9d2;
+      --good: #65d6ac;
+      --danger: #ff8c9a;
+      font-family: Tahoma, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse at 12% 5%, rgba(108, 91, 220, .2), transparent 34rem),
+        radial-gradient(ellipse at 88% 20%, rgba(37, 180, 181, .12), transparent 30rem),
+        var(--bg);
+      line-height: 1.8;
+    }
+    button, input { font: inherit; }
+    .shell { width: min(1120px, calc(100% - 36px)); margin: auto; padding: 28px 0 64px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; }
+    .brand-mark {
+      display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px;
+      color: #0c1222; background: linear-gradient(140deg, var(--cyan), #b3a5ff);
+      box-shadow: 0 8px 30px rgba(81, 217, 210, .2);
+    }
+    .local-tag { color: var(--good); border: 1px solid rgba(101, 214, 172, .3); background: rgba(101, 214, 172, .08); border-radius: 99px; padding: 4px 12px; font-size: .82rem; }
+    .hero { padding: clamp(42px, 8vw, 88px) 0 34px; max-width: 760px; animation: rise .75s both; }
+    .eyebrow { color: var(--cyan); font-size: .9rem; font-weight: 700; letter-spacing: .02em; }
+    h1 { margin: 8px 0 14px; font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.35; }
+    .hero p, .muted { color: var(--muted); }
+    .hero p { font-size: 1.05rem; max-width: 720px; margin: 0; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(300px, .9fr); gap: 18px; align-items: stretch; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 24px; box-shadow: 0 22px 70px rgba(0,0,0,.2); backdrop-filter: blur(16px); animation: rise .7s both; }
+    .panel:nth-child(2) { animation-delay: .1s; }
+    h2 { font-size: 1.12rem; margin: 0 0 14px; }
+    h3 { font-size: .95rem; margin: 18px 0 6px; }
+    .upload {
+      position: relative; display: grid; place-items: center; min-height: 220px; padding: 24px;
+      text-align: center; border: 1px dashed rgba(160, 174, 211, .45); border-radius: 17px;
+      background: linear-gradient(145deg, rgba(141,124,255,.09), rgba(81,217,210,.035));
+      transition: border-color .2s, transform .2s, background .2s; cursor: pointer;
+    }
+    .upload:hover, .upload.drag { border-color: var(--cyan); transform: translateY(-2px); background: rgba(81,217,210,.08); }
+    .upload input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+    .upload-icon { font-size: 2rem; color: var(--cyan); margin-bottom: 5px; }
+    .upload strong { display: block; font-size: 1.03rem; }
+    .upload small { display: block; color: var(--muted); margin-top: 5px; }
+    .selected { color: var(--cyan); margin-top: 8px; overflow-wrap: anywhere; }
+    .primary, .secondary {
+      border: 0; border-radius: 12px; padding: 11px 18px; cursor: pointer; transition: .2s;
+    }
+    .primary { color: #10172b; font-weight: 700; background: linear-gradient(110deg, var(--cyan), #b4a7ff); box-shadow: 0 8px 22px rgba(81,217,210,.16); }
+    .primary:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(81,217,210,.24); }
+    .primary:disabled { opacity: .55; cursor: wait; }
+    .secondary { color: var(--text); background: var(--panel-soft); border: 1px solid var(--line); text-decoration: none; display: inline-block; }
+    .secondary:disabled { opacity: .55; cursor: not-allowed; }
+    .secondary[hidden] { display: none; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+    .codal-import { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+    .codal-import p { margin: 0 0 10px; color: var(--muted); font-size: .86rem; }
+    .codal-row { display: flex; flex-wrap: wrap; gap: 9px; }
+    .codal-row input { min-width: 130px; flex: 1; padding: 10px 12px; color: var(--text); background: var(--panel-soft); border: 1px solid var(--line); border-radius: 11px; }
+    .codal-row input:focus { outline: 2px solid rgba(81,217,210,.35); border-color: var(--cyan); }
+    .message { min-height: 28px; margin-top: 8px; color: var(--muted); font-size: .9rem; }
+    .message.error { color: var(--danger); }
+    .message.ok { color: var(--good); }
+    .standards { list-style: none; padding: 0; margin: 0; }
+    .standards li { position: relative; padding: 7px 22px 7px 0; color: var(--muted); }
+    .standards li::before { content: "✓"; position: absolute; right: 0; color: var(--cyan); }
+    code { direction: ltr; unicode-bidi: isolate; display: inline-block; color: #c9c1ff; font-family: Consolas, monospace; font-size: .9em; }
+    .columns { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+    .chip { font-size: .78rem; padding: 3px 9px; border-radius: 99px; color: #d6ddf1; background: rgba(164,176,202,.1); border: 1px solid var(--line); }
+    .notice { margin-top: 16px; padding: 12px 14px; border-right: 3px solid #e8ba6a; border-radius: 9px; background: rgba(232,186,106,.07); color: #d8caa9; font-size: .83rem; }
+    .results { margin-top: 28px; scroll-margin-top: 20px; animation: rise .5s both; }
+    .results[hidden] { display: none; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 16px 0; }
+    .stat { border: 1px solid var(--line); border-radius: 15px; padding: 14px 16px; background: var(--panel-soft); }
+    .stat span { display: block; color: var(--muted); font-size: .83rem; }
+    .stat strong { font-size: 1.5rem; }
+    .table-wrap { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; min-width: 580px; font-size: .88rem; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: right; }
+    th { color: var(--muted); font-weight: 500; }
+    .report { color: var(--muted); padding-right: 20px; }
+    iframe { display: block; width: 100%; height: 1040px; border: 1px solid var(--line); border-radius: 16px; background: #f6f7f9; }
+    .dash-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 24px 0 12px; }
+    footer { margin-top: 38px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: .82rem; }
+    @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+    @media (max-width: 760px) {
+      .shell { width: min(100% - 24px, 620px); padding-top: 16px; }
+      .layout { grid-template-columns: 1fr; }
+      .panel { padding: 19px; }
+      .stats { grid-template-columns: 1fr; }
+      .local-tag { font-size: .72rem; }
+      iframe { height: 900px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">F</span><span>تحلیل‌گر ریسک مالی</span></div>
+      <span class="local-tag">پردازش امن و محلی</span>
+    </header>
+
+    <section class="hero">
+      <div class="eyebrow">سیستم استنتاج فازی ممدانی</div>
+      <h1>تصویر روشن‌تری از سلامت مالی شرکت‌ها</h1>
+      <p>فایل صورت‌های مالی را بارگذاری کنید تا داده‌ها بررسی شوند، شاخص ریسک درماندگی مالی محاسبه شود و داشبورد تعاملی شرکت‌ها را ببینید.</p>
+    </section>
+
+    <section class="layout" aria-label="راهنما و بارگذاری فایل">
+      <div class="panel">
+        <h2>شروع تحلیل</h2>
+        <label class="upload" id="dropzone">
+          <input id="file" type="file" accept=".csv,.json">
+          <span>
+            <span class="upload-icon">↑</span>
+            <strong>فایل را اینجا رها کنید یا برای انتخاب کلیک کنید</strong>
+            <small>فرمت CSV یا JSON · حداکثر ۲۰ مگابایت</small>
+            <span class="selected" id="filename">هنوز فایلی انتخاب نشده</span>
+          </span>
+        </label>
+        <div class="actions">
+          <button id="analyze" class="primary" type="button" disabled>تحلیل و ساخت داشبورد</button>
+        </div>
+        <div class="codal-import">
+          <h3>یا دریافت مستقیم از کدال</h3>
+          <p>گزارش‌های سالانه‌ی حسابرسی‌شده‌ی ۱۴۰۰ تا ۱۴۰۴ را می‌گیرد؛ برای چند نماد، آن‌ها را با ویرگول جدا کنید (حداکثر ۵ نماد).</p>
+          <div class="codal-row">
+            <input id="codal-symbol" type="text" value="فولاد، ذوب" maxlength="128"
+                   aria-label="نمادهای بورسی" placeholder="نمادها، مثل فولاد، ذوب">
+            <button id="codal-fetch" class="secondary" type="button">دریافت و تحلیل</button>
+          </div>
+        </div>
+        <div id="status" class="message" role="status" aria-live="polite"></div>
+      </div>
+
+      <aside class="panel">
+        <h2>استاندارد خواندن داده‌ها</h2>
+        <ul class="standards">
+          <li>هر ردیف نماینده‌ی یک شرکت و هر ستون نماینده‌ی یک متغیر باشد.</li>
+          <li>مبالغ را با واحد یکسان وارد کنید؛ مدل نسبت‌ها را خودش محاسبه می‌کند. ارقام فارسی و جداکننده‌ی هزارگان هم پذیرفته می‌شود.</li>
+          <li>ستون‌های اصلی: دارایی، بدهی جاری، سود عملیاتی، سود خالص و سرمایه ثبتی.</li>
+          <li>برای بدهی، یکی از «کل بدهی» یا «نسبت بدهی به دارایی» لازم است.</li>
+          <li>ستون نام شرکت اختیاری است؛ در نبود آن نام ساخته می‌شود.</li>
+        </ul>
+        <h3>نام ستون‌های قابل‌شناسایی</h3>
+        <p class="muted">نام‌های انگلیسی و فارسی متداول شناسایی می‌شوند:</p>
+        <div class="columns">
+          <span class="chip"><code>total_assets</code> دارایی</span>
+          <span class="chip"><code>current_liabilities</code> بدهی جاری</span>
+          <span class="chip"><code>ebit</code> سود عملیاتی</span>
+          <span class="chip"><code>net_income</code> سود خالص</span>
+          <span class="chip"><code>total_debt</code> کل بدهی</span>
+          <span class="chip"><code>dta</code> نسبت بدهی</span>
+          <span class="chip"><code>registered_capital</code> سرمایه ثبتی</span>
+        </div>
+        <p class="muted">اختیاری: <code>accumulated_loss</code> یا <code>retained_earnings</code>، <code>interest_expense</code>، <code>name</code> و <code>label</code>. برچسب در FIS برای آموزش استفاده نمی‌شود.</p>
+        <p class="muted">اگر زیان انباشته نیاید، از سود انباشته‌ی منفی محاسبه می‌شود یا صفر در نظر گرفته می‌شود؛ نبود هزینه‌ی مالی نیز پوشش بهره را ایمن فرض می‌کند.</p>
+        <div class="notice">این خروجی «شاخص شدت ریسک» است، نه احتمال آماری کالیبره‌شده و نه تشخیص یا حکم قضایی ورشکستگی. نتیجه را با نظر کارشناس مالی بررسی کنید.</div>
+      </aside>
+    </section>
+
+    <section id="results" class="results panel" hidden>
+      <h2>خلاصه‌ی تحلیل</h2>
+      <div class="stats">
+        <div class="stat"><span>شرکت‌های پردازش‌شده</span><strong id="count">—</strong></div>
+        <div class="stat"><span>میانگین شاخص ریسک از ۱۰۰</span><strong id="average">—</strong></div>
+        <div class="stat"><span>ریسک زیاد یا بحرانی</span><strong id="high">—</strong></div>
+      </div>
+      <h3>پیش‌نمایش (۱۰ شرکت پرریسک‌تر)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>شرکت</th><th>شاخص ریسک</th><th>سطح</th><th>DTA</th><th>ROA</th></tr></thead>
+          <tbody id="preview"></tbody>
+        </table>
+      </div>
+      <h3>گزارش آماده‌سازی داده</h3>
+      <ul id="report" class="report"></ul>
+      <div id="rejected-wrap" hidden>
+        <h3>ردیف‌های نامعتبر</h3>
+        <p id="rejected" class="muted"></p>
+      </div>
+      <div class="actions">
+        <a class="secondary" href="/download/results.csv">دریافت نتایج CSV</a>
+        <a class="secondary" href="/download/results.json">دریافت نتایج JSON</a>
+        <a id="download-codal" class="secondary" href="/download/codal.csv" hidden>دریافت داده‌ی استخراج‌شده از کدال</a>
+      </div>
+      <div class="dash-head">
+        <h2>داشبورد تعاملی FIS</h2>
+        <a class="secondary" href="/dashboard" target="_blank" rel="noopener">باز کردن در پنجره‌ی جدا</a>
+      </div>
+      <iframe id="dashboard" title="داشبورد تحلیل ریسک مالی"></iframe>
+    </section>
+
+    <footer>مدل برای تحلیل اولیه و اولویت‌بندی بررسی‌ها طراحی شده است؛ جایگزین حسابرسی، اعتبارسنجی مدل یا مشاوره‌ی تخصصی نیست.</footer>
+  </main>
+  <script>
+    const fileInput = document.getElementById("file");
+    const analyzeButton = document.getElementById("analyze");
+    const codalButton = document.getElementById("codal-fetch");
+    const codalSymbol = document.getElementById("codal-symbol");
+    const filename = document.getElementById("filename");
+    const statusBox = document.getElementById("status");
+    const dropzone = document.getElementById("dropzone");
+    const isLocalApp = location.protocol === "http:" &&
+      ["127.0.0.1", "localhost"].includes(location.hostname);
+    let selectedFile = null;
+    let processing = false;
+    codalButton.disabled = !isLocalApp;
+
+    function chooseFile(file) {
+      if (!file) return;
+      selectedFile = file;
+      filename.textContent = file.name;
+      analyzeButton.disabled = !isLocalApp || processing;
+      statusBox.textContent = "";
+      statusBox.className = "message";
+    }
+    function setProcessing(value) {
+      processing = value;
+      codalButton.disabled = !isLocalApp || processing;
+      analyzeButton.disabled = !selectedFile || !isLocalApp || processing;
+    }
+    if (!isLocalApp) {
+      statusBox.className = "message error";
+      statusBox.textContent = "این صفحه را مستقیم باز نکنید؛ برنامه را با «run_fis.bat» یا «py -m fis_anfis.run_fis» اجرا کنید و از آدرس محلی بازشده استفاده کنید.";
+    }
+    fileInput.addEventListener("change", () => chooseFile(fileInput.files[0]));
+    ["dragenter", "dragover"].forEach(eventName => dropzone.addEventListener(eventName, event => {
+      event.preventDefault();
+      dropzone.classList.add("drag");
+    }));
+    ["dragleave", "drop"].forEach(eventName => dropzone.addEventListener(eventName, event => {
+      event.preventDefault();
+      dropzone.classList.remove("drag");
+    }));
+    dropzone.addEventListener("drop", event => chooseFile(event.dataTransfer.files[0]));
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, char => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[char]);
+    }
+    function showResults(data) {
+      document.getElementById("download-codal").hidden = !data.codal_import;
+      document.getElementById("count").textContent = data.count.toLocaleString("fa-IR");
+      document.getElementById("average").textContent = Number(data.average_risk).toLocaleString("fa-IR");
+      document.getElementById("high").textContent = data.high_risk.toLocaleString("fa-IR");
+      document.getElementById("preview").innerHTML = data.preview.map(row =>
+        `<tr><td>${escapeHtml(row.name)}</td><td>${Number(row.probability).toLocaleString("fa-IR")}</td>` +
+        `<td>${escapeHtml(row.level_fa)}</td><td>${Number(row.DTA).toFixed(2)}</td>` +
+        `<td>${(Number(row.ROA) * 100).toFixed(1)}٪</td></tr>`
+      ).join("");
+      document.getElementById("report").innerHTML = data.report.map(line => `<li>${escapeHtml(line)}</li>`).join("");
+      const rejectedWrap = document.getElementById("rejected-wrap");
+      rejectedWrap.hidden = !data.rejected_count;
+      if (data.rejected_count) {
+        const names = data.rejected_names.join("، ");
+        document.getElementById("rejected").textContent =
+          `${data.rejected_count} ردیف حذف شد${names ? `؛ نمونه: ${names}` : ""}`;
+      }
+      document.getElementById("dashboard").src = `/dashboard?t=${Date.now()}`;
+      document.getElementById("results").hidden = false;
+      document.getElementById("results").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    analyzeButton.addEventListener("click", async () => {
+      if (!selectedFile) return;
+      setProcessing(true);
+      statusBox.className = "message";
+      statusBox.textContent = "فایل در حال بررسی و تحلیل است…";
+      try {
+        if (selectedFile.size > 20 * 1024 * 1024) throw new Error("حجم فایل باید کمتر از ۲۰ مگابایت باشد.");
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error("خواندن فایل در مرورگر ممکن نشد."));
+          reader.readAsDataURL(selectedFile);
+        });
+        const response = await fetch("/api/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filename: selectedFile.name, content: dataUrl.split(",")[1] })
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "پردازش فایل انجام نشد.");
+        showResults(result);
+        statusBox.className = "message ok";
+        statusBox.textContent = "تحلیل با موفقیت انجام شد.";
+      } catch (error) {
+        statusBox.className = "message error";
+        statusBox.textContent = error instanceof TypeError
+          ? "ارتباط با برنامه‌ی محلی برقرار نشد. پنجره‌ی ترمینال را باز نگه دارید و برنامه را دوباره با «run_fis.bat» یا «py -m fis_anfis.run_fis» اجرا کنید."
+          : error.message || "خطایی در پردازش فایل رخ داد.";
+      } finally {
+        setProcessing(false);
+      }
+    });
+    codalButton.addEventListener("click", async () => {
+      const symbol = codalSymbol.value.trim();
+      if (!symbol) {
+        statusBox.className = "message error";
+        statusBox.textContent = "نماد بورسی را وارد کنید.";
+        codalSymbol.focus();
+        return;
+      }
+      setProcessing(true);
+      statusBox.className = "message";
+      statusBox.textContent = "در حال دریافت و بررسی گزارش‌های سالانه‌ی کدال…";
+      try {
+        const response = await fetch("/api/codal", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ symbols: symbol })
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "دریافت داده از کدال انجام نشد.");
+        showResults(result);
+        statusBox.className = "message ok";
+        statusBox.textContent = "داده‌های کدال با موفقیت دریافت و تحلیل شدند.";
+      } catch (error) {
+        statusBox.className = "message error";
+        statusBox.textContent = error instanceof TypeError
+          ? "ارتباط با برنامه‌ی محلی برقرار نشد. پنجره‌ی ترمینال را باز نگه دارید و برنامه را دوباره اجرا کنید."
+          : error.message || "خطایی هنگام دریافت یا تحلیل گزارش‌های کدال رخ داد.";
+      } finally {
+        setProcessing(false);
+      }
+    });
+  </script>
+</body>
+</html>
