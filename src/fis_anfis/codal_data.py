@@ -5,6 +5,8 @@ import math
 import re
 import shutil
 import subprocess
+import threading
+import time
 import unicodedata
 from html.parser import HTMLParser
 from urllib.parse import urlencode, urljoin
@@ -14,6 +16,9 @@ CODAL_API = "https://search.codal.ir/api/search/v2/q"
 CODAL_BASE = "https://codal.ir"
 TARGET_YEARS = tuple(range(1400, 1405))
 MAX_RESPONSE_BYTES = 30 * 1024 * 1024
+REQUEST_INTERVAL_SECONDS = 1.0
+_last_request_at = None
+_request_lock = threading.Lock()
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
@@ -59,21 +64,37 @@ class _StatementParser(HTMLParser):
 
 
 def _curl(url, timeout=60):
+    global _last_request_at
     executable = shutil.which("curl.exe") or shutil.which("curl")
     if not executable:
         raise CodalImportError("برای دریافت گزارش کدال، curl باید روی سیستم نصب باشد.")
+    with _request_lock:
+        now = time.monotonic()
+        if _last_request_at is not None:
+            delay = REQUEST_INTERVAL_SECONDS - (now - _last_request_at)
+            if delay > 0:
+                time.sleep(delay)
+        _last_request_at = time.monotonic()
+
     try:
         response = subprocess.run(
             [executable, "--fail", "--location", "--silent", "--show-error",
+             "--retry", "3", "--retry-max-time", "300",
+             "--user-agent", "FIS-ANFIS/1.0 Codal data importer",
              "--compressed", "--max-time", str(timeout), url],
             check=False,
             capture_output=True,
-            timeout=timeout + 5,
+            timeout=timeout + 315,
         )
     except subprocess.TimeoutExpired as error:
         raise CodalImportError("دریافت داده از کدال بیش از زمان مجاز طول کشید.") from error
     if response.returncode:
         detail = response.stderr.decode("utf-8", errors="replace").strip()
+        if re.search(r"\b429\b", detail):
+            raise CodalImportError(
+                "کدال به‌دلیل محدودیت تعداد درخواست‌ها پاسخ 429 داد. "
+                "چند دقیقه صبر کنید و سپس دوباره تلاش کنید."
+            )
         raise CodalImportError(f"ارتباط با کدال ناموفق بود: {detail or 'خطای دریافت'}")
     if len(response.stdout) > MAX_RESPONSE_BYTES:
         raise CodalImportError("حجم پاسخ کدال بیش از حد مجاز است.")
@@ -102,11 +123,17 @@ def _amount(value):
 
 def _report_year(title):
     title = unicodedata.normalize("NFKC", str(title)).translate(_DIGITS)
-    if "سال مالی" not in title or "میان‌دوره" in title or "میان دوره" in title:
+    normalized = _normalize(title)
+    if ("میاندوره" in normalized or "میاندورهی" in normalized or
+            "دورهسهماهه" in normalized or "دوره۶ماهه" in normalized):
         return None
-    match = re.search(r"سال\s*مالی\s*منتهی\s*به\s*(14\d{2})/\d{1,2}/\d{1,2}", title)
+    if "سال مالی" not in title and "سالمالی" not in normalized:
+        return None
+    match = re.search(r"(14\d{2})/\d{1,2}/\d{1,2}", title)
     if not match:
-        match = re.search(r"(14\d{2})/\d{1,2}/\d{1,2}", title)
+        match = re.search(r"\b(14\d{2})\b", title)
+    if not match:
+        return None
     return int(match.group(1)) if match else None
 
 
@@ -158,8 +185,6 @@ def _annual_reports(symbol):
 def _choose_reports(reports, symbol):
     candidates = {}
     for report in reports:
-        if _normalize(report.get("Symbol", "")) != _normalize(symbol):
-            continue
         year = _report_year(report.get("Title", ""))
         if year not in TARGET_YEARS:
             continue
@@ -168,29 +193,47 @@ def _choose_reports(reports, symbol):
 
     if not candidates:
         raise CodalImportError(f"گزارش سالانه برای نماد «{symbol}» پیدا نشد.")
-    consolidated = max(candidates, key=lambda group: (len(candidates[group]), group))
+
     selected = {}
-    for year, year_reports in candidates[consolidated].items():
-        selected[year] = max(year_reports, key=lambda item: int(item.get("TracingNo") or 0))
+    consolidated_count = 0
+    for year in TARGET_YEARS:
+        consolidated_reports = candidates.get(True, {}).get(year, [])
+        main_reports = candidates.get(False, {}).get(year, [])
+        year_reports = consolidated_reports or main_reports
+        if not year_reports:
+            continue
+        chosen = max(year_reports, key=lambda item: int(item.get("TracingNo") or 0))
+        selected[year] = chosen
+        if chosen in consolidated_reports:
+            consolidated_count += 1
+
     missing = sorted(set(TARGET_YEARS) - set(selected))
     if missing:
         raise CodalImportError(
             f"گزارش حسابرسی‌شده‌ی نماد «{symbol}» برای سال‌های {', '.join(map(str, missing))} در کدال پیدا نشد."
         )
-    return consolidated, selected
+    return consolidated_count > len(selected) / 2, selected
 
 
 def _find_amount(rows, exact_labels, starts_with=()):
     exact = {_normalize(label) for label in exact_labels}
     prefixes = tuple(_normalize(label) for label in starts_with)
-    for row in rows:
-        if len(row) < 2:
-            continue
-        label = _normalize(row[0])
-        if label not in exact and not any(label.startswith(prefix) for prefix in prefixes):
-            continue
-        first_value = next((cell for cell in row[1:] if str(cell).strip()), None)
-        return _amount(first_value) if first_value is not None else None
+    for labels, as_prefix in ((exact, False), (set(), True)):
+        for row in rows:
+            if len(row) < 2:
+                continue
+            label = _normalize(row[0])
+            if as_prefix:
+                if not any(label.startswith(prefix) for prefix in prefixes):
+                    continue
+            elif label not in labels:
+                continue
+            for value in row[1:]:
+                if not str(value).strip():
+                    continue
+                amount = _amount(value)
+                if amount is not None:
+                    return amount
     return None
 
 
@@ -204,16 +247,44 @@ def _extract_accounts(html, symbol, year, report, consolidated):
     parser.feed(html)
     rows = parser.rows
     accounts = {
-        "total_assets": _find_amount(rows, ("جمع دارایی‌ها", "جمع دارایی")),
-        "current_liabilities": _find_amount(
-            rows, ("جمع بدهی‌های جاری", "جمع بدهی جاری"),
-            ("جمع بدهی‌های جاری", "جمع بدهی جاری"),
+        "total_assets": _find_amount(
+            rows,
+            ("جمع دارایی‌ها", "جمع دارایی", "جمع داراییهای",
+             "جمع داراییهای غیرجاری و جاری", "جمع داراییهای جاری و غیرجاری",
+             "جمع دارائیها", "جمع دارائيها"),
+            ("جمعداراییها", "جمعدارایی", "جمعدارائیها", "جمعدارائيها"),
         ),
-        "ebit": _find_amount(rows, ("سود (زیان) عملیاتی", "سود عملیاتی")),
-        "net_income": _find_amount(rows, ("سود (زیان) خالص", "سود خالص")),
-        "total_debt": _find_amount(rows, ("جمع بدهی‌ها", "جمع بدهی")),
-        "registered_capital": _find_amount(rows, ("سرمایه",)),
-        "interest_expense": _find_amount(rows, ("هزینه‌های مالی", "هزینه مالی")),
+        "current_liabilities": _find_amount(
+            rows,
+            ("جمع بدهی‌های جاری", "جمع بدهی جاری", "جمع بدهیهای جاری", "بدهی‌های جاری"),
+            ("جمع بدهی‌های جاری", "جمع بدهی جاری", "جمع بدهیهای جاری"),
+        ),
+        "ebit": _find_amount(
+            rows,
+            ("سود (زیان) عملیاتی", "سود عملیاتی", "سود زیان عملیاتی"),
+        ),
+        "net_income": _find_amount(
+            rows,
+            ("سود (زیان) خالص", "سود خالص", "سود زیان خالص",
+             "سود (زیان) خالص پس از کسر مالیات",
+             "سود زیان خالص پس از کسر مالیات",
+             "سود زیان خالص عملیات در حال تداوم",
+             "سود زیان خالص سال"),
+            ("سودزیانخالصپسازکسرمالیات", "سودزیانخالص", "سودخالص"),
+        ),
+        "total_debt": _find_amount(
+            rows,
+            ("جمع بدهی‌ها", "جمع بدهی", "جمع بدهیهای جاری و غیرجاری"),
+        ),
+        "registered_capital": _find_amount(
+            rows,
+            ("سرمایه", "سرمایه ثبتی", "سرمایه ثبت شده",
+             "سرمایه ثبتشده", "سرمایه شرکت"),
+        ),
+        "interest_expense": _find_amount(
+            rows,
+            ("هزینه‌های مالی", "هزینه مالی", "هزينههای مالی"),
+        ),
     }
     retained = _find_amount(rows, ("سود انباشته", "سود (زیان) انباشته"))
     direct_loss = _find_amount(rows, ("زیان انباشته",))
@@ -224,7 +295,13 @@ def _extract_accounts(html, symbol, year, report, consolidated):
     else:
         accounts["accumulated_loss"] = None
 
-    missing = [key for key, value in accounts.items() if value is None]
+    for optional_key in ("current_liabilities", "ebit", "total_debt",
+                         "accumulated_loss", "interest_expense"):
+        if accounts[optional_key] is None:
+            accounts[optional_key] = 0.0
+
+    required = ("total_assets", "net_income", "registered_capital")
+    missing = [key for key in required if accounts[key] is None]
     if missing:
         raise CodalImportError(
             f"قلم‌های لازم در گزارش سال {year} نماد «{symbol}» پیدا نشد: {', '.join(missing)}"
@@ -253,10 +330,32 @@ def fetch_annual_data(symbol):
     if not symbol or len(symbol) > 24 or any(ch.isspace() for ch in symbol):
         raise CodalImportError("نماد بورسی معتبر وارد کنید (بدون فاصله و حداکثر ۲۴ نویسه).")
     reports = _annual_reports(symbol)
-    consolidated, selected = _choose_reports(reports, symbol)
+    _, selected = _choose_reports(reports, symbol)
     rows = []
     for year in TARGET_YEARS:
-        report = selected[year]
-        html = _curl(str(report["ExcelUrl"]))
-        rows.append(_extract_accounts(html, symbol, year, report, consolidated))
+        same_year = [
+            report for report in reports
+            if _report_year(report.get("Title", "")) == year
+        ]
+        ordered = [selected[year]] + [
+            report for report in same_year
+            if report is not selected[year]
+        ]
+        ordered.sort(
+            key=lambda report: int(report.get("TracingNo") or 0),
+            reverse=True,
+        )
+        last_error = None
+        for report in ordered:
+            try:
+                html = _curl(str(report["ExcelUrl"]))
+                report_consolidated = "تلفیقی" in _normalize(report.get("Title", ""))
+                rows.append(_extract_accounts(html, symbol, year, report, report_consolidated))
+                break
+            except CodalImportError as error:
+                last_error = error
+        else:
+            raise last_error or CodalImportError(
+                f"گزارش قابل استخراج برای نماد «{symbol}» در سال {year} پیدا نشد."
+            )
     return rows

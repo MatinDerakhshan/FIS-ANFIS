@@ -25,7 +25,9 @@ from .codal_data import CodalImportError, fetch_annual_data
 # ----------------------------------------------------------------- نام ستون‌ها
 # نام‌های قابل قبول (فارسی و انگلیسی) برای هر فیلد. مقایسه بدون فاصله/خط‌تیره و بدون حساسیت به حروف.
 ALIASES = {
-    "name": ["name", "company", "companyname", "symbol", "نام", "نامشرکت", "شرکت", "نماد"],
+    "name": ["name", "company", "companyname", "نام", "نامشرکت", "شرکت"],
+    "group": ["company_id", "issuer_id", "issuer", "symbol", "شناسهشرکت", "کدشرکت", "نماد"],
+    "fiscal_year": ["fiscal_year", "year", "سالمالی", "سال"],
     "total_assets": ["totalassets", "assets", "ta", "جمعداراییها", "داراییها", "جمعدارایی", "کلدارایی"],
     "current_liabilities": ["currentliabilities", "cl", "بدهیجاری", "بدهیهایجاری"],
     "ebit": ["ebit", "operatingincome", "operatingprofit", "سودعملیاتی", "سودوزیانعملیاتی"],
@@ -136,15 +138,22 @@ def clean(df):
     if "total_debt" not in df.columns and "dta_ratio" not in df.columns:
         raise ValueError("ستون «کل بدهی» (total_debt) یا «نسبت بدهی به دارایی» (dta) لازم است.")
 
+    has_company_name = "name" in df.columns
+
     # نام شرکت
     if "name" not in df.columns:
-        df["name"] = [f"شرکت_{i + 1}" for i in range(len(df))]
+        if "group" in df.columns:
+            df["name"] = df["group"]
+        else:
+            df["name"] = [f"شرکت_{i + 1}" for i in range(len(df))]
     df["name"] = df["name"].astype(str).str.strip()
+    if "group" not in df.columns and has_company_name:
+        df["group"] = df["name"]
 
     # اعداد
     if "label" in df.columns:
         df["label"] = df["label"].map(to_label)
-    num_cols = [c for c in ALIASES if c not in ("name", "label") and c in df.columns]
+    num_cols = [c for c in ALIASES if c not in ("name", "group", "label") and c in df.columns]
     for c in num_cols:
         df[c] = df[c].map(to_number)
 
@@ -195,6 +204,7 @@ def clean(df):
     cols = ["name"] + [c for c in ["total_assets", "current_liabilities", "ebit", "net_income",
                                    "total_debt", "accumulated_loss", "registered_capital",
                                    "interest_expense"]]
+    cols.extend(c for c in ("group", "fiscal_year") if c in df.columns)
     if "label" in df.columns:
         cols.append("label")
     df = df[cols].reset_index(drop=True)
@@ -343,6 +353,26 @@ MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 APP_STATE = {"dashboard": None, "csv": None, "json": None, "codal_csv": None}
 
 
+def _load_codal_symbols():
+    symbol_path = os.path.join(os.path.dirname(__file__), "..", "..", "data", "input", "codal_symbols.csv")
+    symbol_path = os.path.normpath(symbol_path)
+    try:
+        frame = pd.read_csv(symbol_path, encoding="utf-8-sig")
+    except (OSError, pd.errors.ParserError, UnicodeDecodeError):
+        return []
+    for column in frame.columns:
+        if norm_key(column) in {"نماد", "symbol"}:
+            values = frame[column]
+            break
+    else:
+        values = frame.iloc[:, 0] if len(frame.columns) else pd.Series(dtype=str)
+    return list(dict.fromkeys(
+        str(value).strip()
+        for value in values
+        if pd.notna(value) and str(value).strip() and str(value).strip() != "نماد"
+    ))
+
+
 class FISRequestHandler(BaseHTTPRequestHandler):
     def _send(self, body, content_type, status=200, extra_headers=None):
         self.send_response(status)
@@ -369,6 +399,15 @@ class FISRequestHandler(BaseHTTPRequestHandler):
             except OSError:
                 logging.exception("Could not read app_ui.html")
                 self._send("رابط کاربری پیدا نشد.".encode("utf-8"), "text/plain; charset=utf-8", 500)
+        elif path == "/api/codal-symbols":
+            query = str(urlparse(self.path).query)
+            from urllib.parse import parse_qs
+            search = str(parse_qs(query).get("q", [""])[0]).strip()
+            normalized = norm_key(search) if search else ""
+            symbols = _load_codal_symbols()
+            if normalized:
+                symbols = [symbol for symbol in symbols if normalized in norm_key(symbol)]
+            self._send_json({"symbols": symbols[:100]})
         elif path == "/dashboard":
             page = APP_STATE["dashboard"]
             if page is None:
@@ -411,12 +450,19 @@ class FISRequestHandler(BaseHTTPRequestHandler):
             if not isinstance(request, dict):
                 raise ValueError("ساختار درخواست فایل معتبر نیست.")
             if path == "/api/codal":
-                symbols_text = str(request.get("symbols", request.get("symbol", "")))
-                symbols = list(dict.fromkeys(
-                    item.strip() for item in re.split(r"[,،]", symbols_text) if item.strip()
-                ))
-                if not symbols or len(symbols) > 5:
-                    raise ValueError("حداکثر ۵ نماد بورسی را با ویرگول از هم جدا کنید.")
+                raw_symbols = request.get("symbols", request.get("symbol", ""))
+                if isinstance(raw_symbols, list):
+                    symbols = [str(item).strip() for item in raw_symbols if str(item).strip()]
+                else:
+                    symbols_text = str(raw_symbols)
+                    symbols = [
+                        item.strip()
+                        for item in re.split(r"[,،]", symbols_text)
+                        if item.strip()
+                    ]
+                symbols = list(dict.fromkeys(symbols))
+                if not symbols or len(symbols) > 20:
+                    raise ValueError("حداقل یک و حداکثر ۲۰ نماد بورسی انتخاب کنید.")
                 if any(len(symbol) > 24 or any(ch.isspace() for ch in symbol)
                        for symbol in symbols):
                     raise ValueError("هر نماد باید بدون فاصله و حداکثر ۲۴ نویسه باشد.")

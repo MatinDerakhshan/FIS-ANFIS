@@ -4,53 +4,88 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#10172b">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
   <title>سامانه تحلیل ریسک مالی | FIS</title>
   <style>
     :root {
       color-scheme: dark;
-      --bg: #0c1222;
-      --panel: rgba(22, 31, 53, .88);
-      --panel-soft: rgba(29, 41, 68, .68);
-      --line: rgba(173, 190, 225, .14);
-      --text: #edf2ff;
-      --muted: #a4b0ca;
-      --accent: #8d7cff;
-      --cyan: #51d9d2;
-      --good: #65d6ac;
-      --danger: #ff8c9a;
-      font-family: Tahoma, "Segoe UI", sans-serif;
+      --bg: #050a18;
+      --panel: rgba(16, 26, 56, .72);
+      --panel-soft: rgba(16, 26, 56, .66);
+      --line: rgba(120, 150, 255, .20);
+      --text: #eaf1ff;
+      --muted: #93a1c3;
+      --accent: #8b6bff;
+      --cyan: #27d7f2;
+      --blue: #4f7cff;
+      --violet: #8b6bff;
+      --gold: #f4be5a;
+      --good: #3fd6c6;
+      --danger: #ff6b7a;
+      --brand: linear-gradient(110deg, var(--cyan), var(--blue) 30%, var(--violet) 62%, var(--gold));
+      font-family: "Segoe UI", "Noto Sans Arabic", Arial, Tahoma, sans-serif;
+      text-rendering: optimizeLegibility;
+      -webkit-font-smoothing: antialiased;
     }
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 92px; }
     body {
       margin: 0;
       min-height: 100vh;
       color: var(--text);
+      background: var(--bg);
+      line-height: 1.75;
+      overflow-x: hidden;
+    }
+    body::before {
+      position: fixed; content: ""; inset: 0; z-index: -1; pointer-events: none;
       background:
-        radial-gradient(ellipse at 12% 5%, rgba(108, 91, 220, .2), transparent 34rem),
-        radial-gradient(ellipse at 88% 20%, rgba(37, 180, 181, .12), transparent 30rem),
-        var(--bg);
-      line-height: 1.8;
+        radial-gradient(44% 34% at 10% 8%, rgba(79,124,255,.22), transparent 72%),
+        radial-gradient(38% 36% at 92% 23%, rgba(139,107,255,.16), transparent 72%),
+        radial-gradient(42% 34% at 52% 100%, rgba(39,215,242,.10), transparent 72%);
     }
     button, input { font: inherit; }
-    .shell { width: min(1120px, calc(100% - 36px)); margin: auto; padding: 28px 0 64px; }
-    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-    .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; }
-    .brand-mark {
-      display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px;
-      color: #0c1222; background: linear-gradient(140deg, var(--cyan), #b3a5ff);
-      box-shadow: 0 8px 30px rgba(81, 217, 210, .2);
+    :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 7px; }
+    .shell { width: min(1160px, calc(100% - 40px)); margin: auto; padding: 18px 0 56px; }
+    .topbar {
+      position: sticky; top: 12px; z-index: 50;
+      display: flex; align-items: center; justify-content: space-between; gap: 18px;
+      padding: 9px 14px; border: 1px solid var(--line); border-radius: 18px;
+      background: rgba(5, 10, 24, .82); backdrop-filter: blur(18px);
+      box-shadow: 0 12px 40px rgba(0,0,0,.20);
     }
-    .local-tag { color: var(--good); border: 1px solid rgba(101, 214, 172, .3); background: rgba(101, 214, 172, .08); border-radius: 99px; padding: 4px 12px; font-size: .82rem; }
-    .hero { padding: clamp(42px, 8vw, 88px) 0 34px; max-width: 760px; animation: rise .75s both; }
-    .eyebrow { color: var(--cyan); font-size: .9rem; font-weight: 700; letter-spacing: .02em; }
-    h1 { margin: 8px 0 14px; font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.35; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; line-height: 1.3; }
+    .brand-mark {
+      display: grid; place-items: center; width: 38px; height: 38px; border-radius: 13px;
+      color: #071021; background: linear-gradient(140deg, var(--cyan), var(--blue) 58%, var(--gold));
+      box-shadow: 0 8px 28px rgba(39,215,242,.20);
+    }
+    .local-tag {
+      color: var(--good); border: 1px solid rgba(63,214,198,.28);
+      background: rgba(63,214,198,.08); border-radius: 99px; padding: 6px 12px; font-size: .78rem;
+    }
+    .hero { padding: clamp(48px,8vw,96px) 0 34px; max-width: 760px; animation: rise .75s both; }
+    .eyebrow {
+      display: flex; align-items: center; gap: 9px;
+      color: var(--cyan); font-size: .82rem; font-weight: 700; letter-spacing: .02em;
+    }
+    .eyebrow::before { content: ""; width: 22px; height: 2px; border-radius: 2px; background: var(--brand); }
+    h1,h2,h3,p { margin-top: 0; }
+    h1 { margin: 8px 0 12px; font-size: clamp(2rem,4.2vw,3.8rem); line-height: 1.20; letter-spacing: -.04em; }
+    h2 { margin-bottom: 12px; font-size: clamp(1.15rem,2vw,1.45rem); line-height: 1.4; }
+    h3 { margin-bottom: 8px; font-size: 1rem; }
     .hero p, .muted { color: var(--muted); }
-    .hero p { font-size: 1.05rem; max-width: 720px; margin: 0; }
-    .layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(300px, .9fr); gap: 18px; align-items: stretch; }
-    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 24px; box-shadow: 0 22px 70px rgba(0,0,0,.2); backdrop-filter: blur(16px); animation: rise .7s both; }
+    .hero p { font-size: 1rem; max-width: 57ch; margin: 0; }
+    .layout { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(300px,.9fr); gap: 14px; align-items: stretch; }
+    .panel {
+      position: relative; background: var(--panel); border: 1px solid var(--line);
+      border-radius: 20px; padding: 19px 21px;
+      box-shadow: 0 18px 55px rgba(0,0,0,.18); backdrop-filter: blur(16px);
+      animation: rise .7s both;
+    }
     .panel:nth-child(2) { animation-delay: .1s; }
-    h2 { font-size: 1.12rem; margin: 0 0 14px; }
-    h3 { font-size: .95rem; margin: 18px 0 6px; }
     .upload {
       position: relative; display: grid; place-items: center; min-height: 220px; padding: 24px;
       text-align: center; border: 1px dashed rgba(160, 174, 211, .45); border-radius: 17px;
@@ -75,9 +110,30 @@
     .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
     .codal-import { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
     .codal-import p { margin: 0 0 10px; color: var(--muted); font-size: .86rem; }
-    .codal-row { display: flex; flex-wrap: wrap; gap: 9px; }
-    .codal-row input { min-width: 130px; flex: 1; padding: 10px 12px; color: var(--text); background: var(--panel-soft); border: 1px solid var(--line); border-radius: 11px; }
-    .codal-row input:focus { outline: 2px solid rgba(81,217,210,.35); border-color: var(--cyan); }
+    .codal-row { display: flex; flex-wrap: wrap; gap: 9px; align-items: flex-start; }
+    .symbol-picker { position: relative; min-width: 220px; flex: 1; }
+    .symbol-picker input { width: 100%; padding: 10px 12px; color: var(--text); background: rgba(5,10,24,.56); border: 1px solid var(--line); border-radius: 12px; }
+    .symbol-picker input:focus { outline: 2px solid rgba(39,215,242,.12); border-color: var(--cyan); }
+    .symbol-options {
+      position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; left: 0;
+      max-height: 220px; overflow-y: auto; display: none;
+      border: 1px solid var(--line); border-radius: 13px;
+      background: rgba(5,10,24,.96); box-shadow: 0 16px 36px rgba(0,0,0,.32);
+    }
+    .symbol-options.open { display: block; }
+    .symbol-option {
+      width: 100%; border: 0; border-bottom: 1px solid rgba(120,150,255,.10);
+      padding: 9px 12px; background: transparent; color: var(--text); text-align: right; cursor: pointer;
+    }
+    .symbol-option:last-child { border-bottom: 0; }
+    .symbol-option:hover, .symbol-option:focus { background: rgba(79,124,255,.12); color: var(--cyan); outline: 0; }
+    .selected-symbols { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+    .symbol-chip {
+      display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px;
+      border: 1px solid rgba(39,215,242,.24); border-radius: 99px;
+      background: rgba(39,215,242,.08); color: var(--text); font-size: .78rem;
+    }
+    .symbol-chip button { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0 2px; }
     .message { min-height: 28px; margin-top: 8px; color: var(--muted); font-size: .9rem; }
     .message.error { color: var(--danger); }
     .message.ok { color: var(--good); }
@@ -144,10 +200,14 @@
         </div>
         <div class="codal-import">
           <h3>یا دریافت مستقیم از کدال</h3>
-          <p>گزارش‌های سالانه‌ی حسابرسی‌شده‌ی ۱۴۰۰ تا ۱۴۰۴ را می‌گیرد؛ برای چند نماد، آن‌ها را با ویرگول جدا کنید (حداکثر ۵ نماد).</p>
+          <p>نمادها را از فهرست جست‌وجو کنید و انتخاب کنید؛ گزارش‌های حسابرسی‌شده‌ی ۱۴۰۰ تا ۱۴۰۴ هر نماد دریافت می‌شود (حداکثر ۲۰ نماد).</p>
           <div class="codal-row">
-            <input id="codal-symbol" type="text" value="فولاد، ذوب" maxlength="128"
-                   aria-label="نمادهای بورسی" placeholder="نمادها، مثل فولاد، ذوب">
+            <div class="symbol-picker">
+              <input id="codal-symbol-search" type="search" autocomplete="off"
+                     aria-label="جست‌وجوی نماد بورسی" placeholder="جست‌وجوی نماد، مثل فولاد یا ذوب">
+              <div id="codal-options" class="symbol-options" role="listbox"></div>
+              <div id="selected-symbols" class="selected-symbols" aria-live="polite"></div>
+            </div>
             <button id="codal-fetch" class="secondary" type="button">دریافت و تحلیل</button>
           </div>
         </div>
@@ -218,7 +278,10 @@
     const fileInput = document.getElementById("file");
     const analyzeButton = document.getElementById("analyze");
     const codalButton = document.getElementById("codal-fetch");
-    const codalSymbol = document.getElementById("codal-symbol");
+    const codalSearch = document.getElementById("codal-symbol-search");
+    const codalOptions = document.getElementById("codal-options");
+    const selectedSymbolsBox = document.getElementById("selected-symbols");
+    const selectedSymbols = new Set();
     const filename = document.getElementById("filename");
     const statusBox = document.getElementById("status");
     const dropzone = document.getElementById("dropzone");
@@ -241,6 +304,50 @@
       codalButton.disabled = !isLocalApp || processing;
       analyzeButton.disabled = !selectedFile || !isLocalApp || processing;
     }
+    function renderSelectedSymbols() {
+      selectedSymbolsBox.innerHTML = [...selectedSymbols].map(symbol =>
+        `<span class="symbol-chip"><span>${escapeHtml(symbol)}</span>` +
+        `<button type="button" aria-label="حذف ${escapeHtml(symbol)}" data-remove="${escapeHtml(symbol)}">×</button></span>`
+      ).join("");
+      selectedSymbolsBox.querySelectorAll("[data-remove]").forEach(button => {
+        button.addEventListener("click", () => {
+          selectedSymbols.delete(button.dataset.remove);
+          renderSelectedSymbols();
+        });
+      });
+    }
+    async function searchCodalSymbols(query) {
+      try {
+        const response = await fetch(`/api/codal-symbols?q=${encodeURIComponent(query)}`);
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "فهرست نمادها دریافت نشد.");
+        const options = result.symbols.filter(symbol => !selectedSymbols.has(symbol));
+        codalOptions.innerHTML = options.map(symbol =>
+          `<button type="button" class="symbol-option" data-symbol="${escapeHtml(symbol)}">${escapeHtml(symbol)}</button>`
+        ).join("");
+        codalOptions.classList.toggle("open", options.length > 0);
+        codalOptions.querySelectorAll("[data-symbol]").forEach(button => {
+          button.addEventListener("click", () => {
+            if (selectedSymbols.size >= 20) {
+              statusBox.className = "message error";
+              statusBox.textContent = "حداکثر ۲۰ نماد می‌توانید انتخاب کنید.";
+              return;
+            }
+            selectedSymbols.add(button.dataset.symbol);
+            codalSearch.value = "";
+            codalOptions.classList.remove("open");
+            renderSelectedSymbols();
+          });
+        });
+      } catch (error) {
+        codalOptions.classList.remove("open");
+      }
+    }
+    codalSearch.addEventListener("focus", () => searchCodalSymbols(codalSearch.value));
+    codalSearch.addEventListener("input", () => searchCodalSymbols(codalSearch.value));
+    document.addEventListener("click", event => {
+      if (!event.target.closest(".symbol-picker")) codalOptions.classList.remove("open");
+    });
     if (!isLocalApp) {
       statusBox.className = "message error";
       statusBox.textContent = "این صفحه را مستقیم باز نکنید؛ برنامه را با «run_fis.bat» یا «py -m fis_anfis.run_fis» اجرا کنید و از آدرس محلی بازشده استفاده کنید.";
@@ -316,13 +423,13 @@
       }
     });
     codalButton.addEventListener("click", async () => {
-      const symbol = codalSymbol.value.trim();
-      if (!symbol) {
+      if (selectedSymbols.size === 0) {
         statusBox.className = "message error";
-        statusBox.textContent = "نماد بورسی را وارد کنید.";
-        codalSymbol.focus();
+        statusBox.textContent = "حداقل یک نماد بورسی را از فهرست انتخاب کنید.";
+        codalSearch.focus();
         return;
       }
+      const symbols = [...selectedSymbols];
       setProcessing(true);
       statusBox.className = "message";
       statusBox.textContent = "در حال دریافت و بررسی گزارش‌های سالانه‌ی کدال…";
@@ -330,7 +437,7 @@
         const response = await fetch("/api/codal", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ symbols: symbol })
+          body: JSON.stringify({ symbols })
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "دریافت داده از کدال انجام نشد.");

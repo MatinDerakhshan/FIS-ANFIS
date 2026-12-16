@@ -140,7 +140,8 @@ class BankruptcyFIS:
                total_debt, accumulated_loss, registered_capital, interest_expense):
         """ورودی خام (ریال) -> نسبت‌ها. accumulated_loss عدد مثبت است (0 اگر سود انباشته مثبت)."""
         ta = float(total_assets)
-        cov = 10.0 if interest_expense <= 0 else max(ebit, 0) / interest_expense
+        interest = abs(float(interest_expense))
+        cov = 10.0 if interest == 0 else max(ebit, 0) / interest
         return {
             "CL_TA": current_liabilities / ta,
             "DTA": total_debt / ta,

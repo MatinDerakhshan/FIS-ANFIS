@@ -7,7 +7,7 @@ ANFIS سلسله‌مراتبی (Sugeno) برای احتمال ورشکستگی 
 رفتار برنامه:
   - فایل CSV/JSON را می‌خواند و با همان تمیزکاری run_fis.py مرتب می‌کند.
   - اگر ستون برچسب (label / distressed / درمانده ...) داشته باشد -> آموزش ANFIS و ذخیره مدل.
-  - اگر برچسب نداشته باشد -> ANFIS مقداردهی‌شده با قواعد خبره اجرا می‌شود؛ خروجی Sugeno دقیقاً
+  - اگر برچسب نداشته باشد -> ANFIS مقداردهی‌شده با قواعد فرمولی اجرا می‌شود؛ خروجی Sugeno دقیقاً
     با ممدانی برابر نیست و نباید به‌عنوان مدل آموزش‌دیده یا سنجش دقت گزارش شود.
   - اگر آدرس مدل آموزش‌دیده را بدهید -> مدل بارگذاری و پیش‌بینی می‌شود.
 """
@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 from .fis_bankruptcy import BankruptcyFIS, SPEC, RISK, FA, LOSS_RANGE, COV_RANGE, idx_round
 from .run_fis import read_table, clean, ask_path
@@ -27,6 +28,10 @@ from .dashboard import build_dashboard
 INPUTS = ["CL_TA", "DTA", "EBIT_TA", "ROA", "LOSS_CAP", "COVERAGE"]
 RAW_COLS = ["total_assets", "current_liabilities", "ebit", "net_income", "total_debt",
             "accumulated_loss", "registered_capital", "interest_expense"]
+
+
+def _soft_clip(x, lo=0.0, hi=100.0, beta=10.0):
+    return lo + F.softplus(x - lo, beta=beta) - F.softplus(x - hi, beta=beta)
 
 
 # ============================================================ تابع عضویت گاوسی (با شانه در دو سر)
@@ -121,10 +126,10 @@ class HierANFIS(nn.Module):
 
     def forward(self, X, detail=False):
         x = [X[:, i].clamp(lo, hi) for i, (lo, hi) in enumerate(self.bounds)]
-        lev = self.b1([x[0], x[1]]).clamp(0, 100)
-        prof = self.b2([x[2], x[3]]).clamp(0, 100)
-        core = self.b3([lev, prof]).clamp(0, 100)
-        y = self.b4([core, x[4], x[5]]).clamp(0, 100)
+        lev = _soft_clip(self.b1([x[0], x[1]]))
+        prof = _soft_clip(self.b2([x[2], x[3]]))
+        core = _soft_clip(self.b3([lev, prof]))
+        y = _soft_clip(self.b4([core, x[4], x[5]]))
         return (y, lev, prof, core) if detail else y
 
     def project(self):
@@ -147,32 +152,59 @@ def make_loss(y_np):
     binary = set(np.unique(y_np)).issubset({0.0, 1.0})
     if binary:
         pf = y_np.mean()
-        w = np.where(y_np == 1, 0.5 / max(pf, 1e-3), 0.5 / max(1 - pf, 1e-3))
-        w = torch.tensor(w, dtype=torch.float32)
+        positive_weight = 0.5 / max(pf, 1e-3)
+        negative_weight = 0.5 / max(1 - pf, 1e-3)
 
         def fn(out, y):
             p = (out / 100).clamp(1e-4, 1 - 1e-4)
-            return (-(y * torch.log(p) + (1 - y) * torch.log(1 - p)) * w_for(y)).mean()
+            weights = torch.where(
+                y == 1,
+                torch.as_tensor(positive_weight, dtype=y.dtype, device=y.device),
+                torch.as_tensor(negative_weight, dtype=y.dtype, device=y.device),
+            )
+            return (-(y * torch.log(p) + (1 - y) * torch.log(1 - p)) * weights).mean()
 
-        def w_for(y):   # وزن کلاس‌ها (برای داده‌ی نامتوازن)
-            pf_ = y.mean().clamp(1e-3, 1 - 1e-3)
-            return torch.where(y == 1, 0.5 / pf_, 0.5 / (1 - pf_))
         return fn, True
     return (lambda out, y: ((out / 100 - y) ** 2).mean()), False
 
 
-def train(model, X, y, epochs=600, lr=0.01, lam=1.0, patience=80, seed=0, verbose=True):
-    torch.manual_seed(seed)
+def _split_indices(n, groups=None, seed=0):
     rng = np.random.RandomState(seed)
-    n = len(y)
     idx = rng.permutation(n)
-    if n >= 20:
-        nv = max(4, int(0.2 * n))
-        va, tr = idx[:nv], idx[nv:]
-    else:
-        va, tr = None, idx
-        print("هشدار: داده کمتر از ۲۰ ردیف برچسب‌دار است؛ بدون مجموعه‌ی اعتبارسنجی آموزش می‌دهم "
-              "(خطر بیش‌برازش).")
+    if groups is not None:
+        if len(groups) != n:
+            raise ValueError("تعداد گروه‌ها باید با تعداد ردیف‌های داده برابر باشد.")
+        group_values = pd.Series(groups)
+        if group_values.isna().any() or group_values.astype(str).str.strip().eq("").any():
+            raise ValueError("شناسه‌ی گروه برای تقسیم آموزش نباید خالی باشد.")
+    if n < 20:
+        return idx, None
+    if groups is None:
+        return idx, None
+    group_codes, unique_groups = pd.factorize(groups, sort=False)
+    if len(unique_groups) < 2:
+        return idx, None
+    shuffled_groups = rng.permutation(len(unique_groups))
+    n_validation_groups = max(1, int(0.2 * len(unique_groups)))
+    validation_groups = shuffled_groups[:n_validation_groups]
+    validation_mask = np.isin(group_codes, validation_groups)
+    return idx[~validation_mask[idx]], idx[validation_mask[idx]]
+
+
+def train(model, X, y, epochs=600, lr=0.01, lam=1.0, patience=80, seed=0, verbose=True,
+          groups=None):
+    torch.manual_seed(seed)
+    tr, va = _split_indices(len(y), groups=groups, seed=seed)
+    if va is None:
+        if len(y) < 20:
+            print("هشدار: داده کمتر از ۲۰ ردیف برچسب‌دار است؛ بدون مجموعه‌ی اعتبارسنجی آموزش می‌دهم "
+                  "(خطر بیش‌برازش).")
+        elif groups is None:
+            print("هشدار: شناسه‌ی شرکت/گروه وجود ندارد؛ برای جلوگیری از نشت، بدون مجموعه‌ی اعتبارسنجی "
+                  "آموزش می‌دهم.")
+        else:
+            print("هشدار: فقط یک گروه در داده وجود دارد؛ تقسیم بدون نشت گروهی ممکن نیست و "
+                  "بدون مجموعه‌ی اعتبارسنجی آموزش می‌دهم.")
     Xt, yt = torch.tensor(X, dtype=torch.float32), torch.tensor(y, dtype=torch.float32)
     loss_fn, binary = make_loss(y[tr])
     p0 = [p.detach().clone() for p in model.parameters()]
@@ -253,7 +285,7 @@ def main():
     X = ratio_matrix(df)
     model = HierANFIS()
     with torch.no_grad():
-        expert_y = model(torch.tensor(X, dtype=torch.float32)).numpy().astype(float)
+        rule_baseline = model(torch.tensor(X, dtype=torch.float32)).numpy().astype(float)
     mamdani = BankruptcyFIS()
     mamdani_y = np.asarray([
         mamdani.evaluate_ratios(dict(zip(INPUTS, row)))["probability"] for row in X
@@ -274,29 +306,35 @@ def main():
         Xl, yl = X[lab], y_all[lab]
         _, binary = make_loss(yl)
         if binary and (yl.sum() == 0 or yl.sum() == len(yl)):
-            print("\nبرچسب‌ها فقط یک کلاس دارند؛ آموزش ممکن نیست. فقط مدل خبره اجرا می‌شود.")
+            print("\nبرچسب‌ها فقط یک کلاس دارند؛ آموزش ممکن نیست. فقط baseline قواعد فرمولی اجرا می‌شود.")
             notes.append("برچسب‌ها فقط یک کلاس داشتند؛ آموزش انجام نشد و ANFIS فقط به‌صورت baseline اجرا شد.")
         else:
             print(f"\nآموزش ANFIS روی {len(yl)} ردیف برچسب‌دار ...")
             with torch.no_grad():
                 before = model(torch.tensor(Xl, dtype=torch.float32)).numpy()
-            tr, va, binary = train(model, Xl, yl)
+            groups = df.loc[lab, "group"].to_numpy() if "group" in df.columns else None
+            tr, va, binary = train(model, Xl, yl, groups=groups)
             ev = va if va is not None else tr
             with torch.no_grad():
                 after = model(torch.tensor(Xl, dtype=torch.float32)).numpy()
             print("\n--- ارزیابی " + ("(مجموعه‌ی اعتبارسنجی)" if va is not None
                                        else "(روی داده‌ی آموزش)") + " ---")
             where = "مجموعه‌ی اعتبارسنجی" if va is not None else "داده‌ی آموزش (اعتبارسنجی ممکن نبود)"
-            report_metrics(f"قبل از آموزش (معادل خبره) - {where}", yl[ev], before[ev], binary, metrics)
+            report_metrics(f"قبل از آموزش (قواعد فرمولی) - {where}", yl[ev], before[ev], binary, metrics)
             report_metrics(f"بعد از آموزش - {where}", yl[ev], after[ev], binary, metrics)
             notes.append(f"ANFIS روی {len(yl)} ردیف برچسب‌دار آموزش دید ({len(ev)} ردیف برای ارزیابی).")
             if va is None:
-                notes.append("هشدار: کمتر از ۲۰ ردیف برچسب‌دار بود؛ اعتبارسنجی مستقل انجام نشد و خطر بیش‌برازش بالاست.")
+                if len(yl) < 20:
+                    notes.append("هشدار: کمتر از ۲۰ ردیف برچسب‌دار بود؛ اعتبارسنجی مستقل انجام نشد و خطر بیش‌برازش بالاست.")
+                elif groups is None:
+                    notes.append("هشدار: شناسه‌ی شرکت/گروه وجود نداشت؛ اعتبارسنجی برای جلوگیری از نشت انجام نشد.")
+                else:
+                    notes.append("هشدار: فقط یک گروه شرکت وجود داشت؛ اعتبارسنجی بدون نشت گروهی ممکن نبود.")
             torch.save(model.state_dict(), base + "_anfis_model.pt")
             print(f"مدل ذخیره شد: {base}_anfis_model.pt")
     else:
         print("\nبرچسب کافی برای آموزش نیست (حداقل ۸ ردیف برچسب‌دار). "
-              "ANFIS مقداردهی‌شده با قواعد خبره اجرا می‌شود.")
+              "ANFIS مقداردهی‌شده با قواعد فرمولی اجرا می‌شود.")
         notes.append("برچسب کافی برای آموزش نبود؛ این خروجی baseline Sugeno است، نه ANFIS آموزش‌دیده.")
 
     with torch.no_grad():
@@ -325,7 +363,7 @@ def main():
         "mamdani_probability": mamdani_y.round(1),
         "level": [level_of(v) for v in y],
         "level_fa": [FA[level_of(v)] for v in y],
-        "expert_probability": expert_y.round(1),
+        "rule_baseline_probability": rule_baseline.round(1),
     })
     if has_label:
         res["label"] = df["label"].values
