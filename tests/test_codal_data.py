@@ -1,18 +1,88 @@
+import json
 import unittest
 from subprocess import CompletedProcess
 from unittest.mock import patch
 
 from fis_anfis.codal_data import (
+    CodalFetchError,
     CodalImportError,
+    _annual_reports,
     _curl,
     _choose_reports,
     _extract_accounts,
     _find_amount,
     _report_year,
+    fetch_annual_data,
 )
 
 
 class CodalParsingTests(unittest.TestCase):
+    @patch("fis_anfis.codal_data._curl")
+    def test_annual_reports_stops_after_all_raw_search_results_are_read(self, curl):
+        pages = [
+            {
+                "Total": 4,
+                "Letters": [
+                    {
+                        "Title": "صورت‌های مالی سال مالی منتهی به ۱۴۰۰/۱۲/۲۹",
+                        "TracingNo": 1,
+                        "ExcelUrl": "https://example.test/1400.xlsx",
+                    },
+                    {
+                        "Title": "صورت‌های مالی میان‌دوره‌ای دوره ۶ ماهه منتهی به ۱۴۰۱/۰۶/۳۱",
+                        "TracingNo": 2,
+                        "ExcelUrl": "https://example.test/interim.xlsx",
+                    },
+                ],
+            },
+            {
+                "Total": 4,
+                "Letters": [
+                    {
+                        "Title": "صورت‌های مالی سال مالی منتهی به ۱۴۰۱/۱۲/۲۹",
+                        "TracingNo": 3,
+                        "ExcelUrl": "https://example.test/1401.xlsx",
+                    },
+                    {
+                        "Title": "گزارش دیگری خارج از بازه سالانه",
+                        "TracingNo": 4,
+                        "ExcelUrl": "https://example.test/other.xlsx",
+                    },
+                ],
+            },
+            {"Total": 4, "Letters": []},
+        ]
+        curl.side_effect = [
+            json.dumps(page, ensure_ascii=False).encode("utf-8")
+            for page in pages
+        ]
+
+        reports = _annual_reports("نماد")
+
+        self.assertEqual(len(reports), 2)
+        self.assertEqual(curl.call_count, 2)
+
+    @patch("fis_anfis.codal_data._curl", side_effect=CodalFetchError("HTTP 429"))
+    @patch("fis_anfis.codal_data._annual_reports")
+    def test_fetch_does_not_try_alternate_reports_after_network_failure(
+        self, annual_reports, curl
+    ):
+        reports = []
+        for year in range(1400, 1405):
+            for tracing_no, consolidated in ((1, False), (2, True)):
+                scope = " تلفیقی" if consolidated else ""
+                reports.append({
+                    "Title": f"صورت‌های مالی{scope} سال مالی منتهی به {year}/12/29",
+                    "TracingNo": tracing_no,
+                    "ExcelUrl": f"https://example.test/{year}/{tracing_no}.xlsx",
+                })
+        annual_reports.return_value = reports
+
+        with self.assertRaises(CodalFetchError):
+            fetch_annual_data("نماد")
+
+        self.assertEqual(curl.call_count, 1)
+
     @patch("fis_anfis.codal_data.subprocess.run")
     @patch("fis_anfis.codal_data.shutil.which", return_value="curl.exe")
     def test_curl_retries_rate_limit_once_and_reports_actionable_error(

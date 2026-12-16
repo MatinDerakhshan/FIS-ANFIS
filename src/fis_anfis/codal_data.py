@@ -27,6 +27,10 @@ class CodalImportError(ValueError):
     """Raised when Codal data cannot be retrieved or normalized safely."""
 
 
+class CodalFetchError(CodalImportError):
+    """Raised when a Codal request fails and should not be retried via another report."""
+
+
 class _StatementParser(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -67,7 +71,7 @@ def _curl(url, timeout=60):
     global _last_request_at
     executable = shutil.which("curl.exe") or shutil.which("curl")
     if not executable:
-        raise CodalImportError("برای دریافت گزارش کدال، curl باید روی سیستم نصب باشد.")
+        raise CodalFetchError("برای دریافت گزارش کدال، curl باید روی سیستم نصب باشد.")
     with _request_lock:
         now = time.monotonic()
         if _last_request_at is not None:
@@ -87,17 +91,17 @@ def _curl(url, timeout=60):
             timeout=timeout + 315,
         )
     except subprocess.TimeoutExpired as error:
-        raise CodalImportError("دریافت داده از کدال بیش از زمان مجاز طول کشید.") from error
+        raise CodalFetchError("دریافت داده از کدال بیش از زمان مجاز طول کشید.") from error
     if response.returncode:
         detail = response.stderr.decode("utf-8", errors="replace").strip()
         if re.search(r"\b429\b", detail):
-            raise CodalImportError(
+            raise CodalFetchError(
                 "کدال به‌دلیل محدودیت تعداد درخواست‌ها پاسخ 429 داد. "
                 "چند دقیقه صبر کنید و سپس دوباره تلاش کنید."
             )
-        raise CodalImportError(f"ارتباط با کدال ناموفق بود: {detail or 'خطای دریافت'}")
+        raise CodalFetchError(f"ارتباط با کدال ناموفق بود: {detail or 'خطای دریافت'}")
     if len(response.stdout) > MAX_RESPONSE_BYTES:
-        raise CodalImportError("حجم پاسخ کدال بیش از حد مجاز است.")
+        raise CodalFetchError("حجم پاسخ کدال بیش از حد مجاز است.")
     return response.stdout
 
 
@@ -152,7 +156,8 @@ def _annual_reports(symbol):
     reports = {}
     page_number = 1
     total = None
-    while total is None or len(reports) < total:
+    fetched_count = 0
+    while total is None or fetched_count < total:
         page = dict(params, PageNumber=page_number)
         url = CODAL_API + "?" + urlencode(page)
         try:
@@ -164,6 +169,7 @@ def _annual_reports(symbol):
             raise CodalImportError("ساختار پاسخ جست‌وجوی کدال قابل‌شناسایی نیست.")
         if total is None:
             total = int(payload.get("Total", len(letters)))
+        fetched_count += len(letters)
         for report in letters:
             if not isinstance(report, dict):
                 continue
@@ -352,6 +358,8 @@ def fetch_annual_data(symbol):
                 report_consolidated = "تلفیقی" in _normalize(report.get("Title", ""))
                 rows.append(_extract_accounts(html, symbol, year, report, report_consolidated))
                 break
+            except CodalFetchError:
+                raise
             except CodalImportError as error:
                 last_error = error
         else:
