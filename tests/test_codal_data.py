@@ -13,6 +13,7 @@ from fis_anfis.codal_data import (
     _find_amount,
     _report_year,
     fetch_annual_data,
+    REQUEST_INTERVAL_SECONDS,
 )
 
 
@@ -103,6 +104,7 @@ class CodalParsingTests(unittest.TestCase):
         self.assertIn("--retry-max-time", command)
         self.assertNotIn("--retry-delay", command)
         self.assertIn("--user-agent", command)
+        self.assertIn("example.test", str(error.exception))
         self.assertIn("دوباره تلاش کنید", str(error.exception))
 
     @patch("fis_anfis.codal_data.subprocess.run")
@@ -120,7 +122,7 @@ class CodalParsingTests(unittest.TestCase):
                 with patch("fis_anfis.codal_data.time.sleep") as sleep:
                     self.assertEqual(_curl("https://example.test/report"), b"ok")
 
-        sleep.assert_called_once_with(0.75)
+        sleep.assert_called_once_with(REQUEST_INTERVAL_SECONDS - 0.25)
 
     def test_find_amount_skips_empty_heading_and_finds_value_row(self):
         rows = [

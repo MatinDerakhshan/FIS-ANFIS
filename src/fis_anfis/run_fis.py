@@ -461,8 +461,8 @@ class FISRequestHandler(BaseHTTPRequestHandler):
                         if item.strip()
                     ]
                 symbols = list(dict.fromkeys(symbols))
-                if not symbols or len(symbols) > 20:
-                    raise ValueError("حداقل یک و حداکثر ۲۰ نماد بورسی انتخاب کنید.")
+                if not symbols or len(symbols) > 5:
+                    raise ValueError("حداقل یک و حداکثر ۵ نماد بورسی انتخاب کنید.")
                 if any(len(symbol) > 24 or any(ch.isspace() for ch in symbol)
                        for symbol in symbols):
                     raise ValueError("هر نماد باید بدون فاصله و حداکثر ۲۴ نویسه باشد.")

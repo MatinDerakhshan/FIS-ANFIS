@@ -200,7 +200,7 @@
         </div>
         <div class="codal-import">
           <h3>یا دریافت مستقیم از کدال</h3>
-          <p>نمادها را از فهرست جست‌وجو کنید و انتخاب کنید؛ گزارش‌های حسابرسی‌شده‌ی ۱۴۰۰ تا ۱۴۰۴ هر نماد دریافت می‌شود (حداکثر ۲۰ نماد).</p>
+          <p>نمادها را از فهرست جست‌وجو کنید و انتخاب کنید؛ گزارش‌های حسابرسی‌شده‌ی ۱۴۰۰ تا ۱۴۰۴ هر نماد دریافت می‌شود (حداکثر ۵ نماد).</p>
           <div class="codal-row">
             <div class="symbol-picker">
               <input id="codal-symbol-search" type="search" autocomplete="off"
@@ -328,9 +328,9 @@
         codalOptions.classList.toggle("open", options.length > 0);
         codalOptions.querySelectorAll("[data-symbol]").forEach(button => {
           button.addEventListener("click", () => {
-            if (selectedSymbols.size >= 20) {
+            if (selectedSymbols.size >= 5) {
               statusBox.className = "message error";
-              statusBox.textContent = "حداکثر ۲۰ نماد می‌توانید انتخاب کنید.";
+              statusBox.textContent = "حداکثر ۵ نماد می‌توانید انتخاب کنید.";
               return;
             }
             selectedSymbols.add(button.dataset.symbol);

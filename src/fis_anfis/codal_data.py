@@ -9,14 +9,14 @@ import threading
 import time
 import unicodedata
 from html.parser import HTMLParser
-from urllib.parse import urlencode, urljoin
+from urllib.parse import urlencode, urljoin, urlsplit
 
 
 CODAL_API = "https://search.codal.ir/api/search/v2/q"
 CODAL_BASE = "https://codal.ir"
 TARGET_YEARS = tuple(range(1400, 1405))
 MAX_RESPONSE_BYTES = 30 * 1024 * 1024
-REQUEST_INTERVAL_SECONDS = 1.0
+REQUEST_INTERVAL_SECONDS = 5.0
 _last_request_at = None
 _request_lock = threading.Lock()
 
@@ -96,7 +96,7 @@ def _curl(url, timeout=60):
         detail = response.stderr.decode("utf-8", errors="replace").strip()
         if re.search(r"\b429\b", detail):
             raise CodalFetchError(
-                "کدال به‌دلیل محدودیت تعداد درخواست‌ها پاسخ 429 داد. "
+                f"کدال ({urlsplit(url).hostname or 'سرویس'}) به‌دلیل محدودیت تعداد درخواست‌ها پاسخ 429 داد. "
                 "چند دقیقه صبر کنید و سپس دوباره تلاش کنید."
             )
         raise CodalFetchError(f"ارتباط با کدال ناموفق بود: {detail or 'خطای دریافت'}")
