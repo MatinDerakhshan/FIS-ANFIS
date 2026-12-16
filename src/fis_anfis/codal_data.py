@@ -83,12 +83,11 @@ def _curl(url, timeout=60):
     try:
         response = subprocess.run(
             [executable, "--fail", "--location", "--silent", "--show-error",
-             "--retry", "3", "--retry-max-time", "300",
              "--user-agent", "FIS-ANFIS/1.0 Codal data importer",
              "--compressed", "--max-time", str(timeout), url],
             check=False,
             capture_output=True,
-            timeout=timeout + 315,
+            timeout=timeout + 15,
         )
     except subprocess.TimeoutExpired as error:
         raise CodalFetchError("دریافت داده از کدال بیش از زمان مجاز طول کشید.") from error
@@ -97,7 +96,8 @@ def _curl(url, timeout=60):
         if re.search(r"\b429\b", detail):
             raise CodalFetchError(
                 f"کدال ({urlsplit(url).hostname or 'سرویس'}) به‌دلیل محدودیت تعداد درخواست‌ها پاسخ 429 داد. "
-                "چند دقیقه صبر کنید و سپس دوباره تلاش کنید."
+                "تلاش‌های تکراری را متوقف کنید و بعداً دوباره امتحان کنید؛ "
+                "در این فاصله می‌توانید فایل CSV یا JSON را بارگذاری کنید."
             )
         raise CodalFetchError(f"ارتباط با کدال ناموفق بود: {detail or 'خطای دریافت'}")
     if len(response.stdout) > MAX_RESPONSE_BYTES:

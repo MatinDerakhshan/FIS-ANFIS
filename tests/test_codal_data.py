@@ -86,7 +86,7 @@ class CodalParsingTests(unittest.TestCase):
 
     @patch("fis_anfis.codal_data.subprocess.run")
     @patch("fis_anfis.codal_data.shutil.which", return_value="curl.exe")
-    def test_curl_retries_rate_limit_once_and_reports_actionable_error(
+    def test_curl_does_not_retry_rate_limited_requests(
         self, _which, run
     ):
         run.return_value = CompletedProcess(
@@ -100,12 +100,10 @@ class CodalParsingTests(unittest.TestCase):
 
         self.assertEqual(run.call_count, 1)
         command = run.call_args.args[0]
-        self.assertEqual(command[command.index("--retry") + 1], "3")
-        self.assertIn("--retry-max-time", command)
-        self.assertNotIn("--retry-delay", command)
+        self.assertNotIn("--retry", command)
         self.assertIn("--user-agent", command)
         self.assertIn("example.test", str(error.exception))
-        self.assertIn("دوباره تلاش کنید", str(error.exception))
+        self.assertIn("تلاش‌های تکراری را متوقف کنید", str(error.exception))
 
     @patch("fis_anfis.codal_data.subprocess.run")
     @patch("fis_anfis.codal_data.shutil.which", return_value="curl.exe")
